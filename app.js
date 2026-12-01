@@ -1,6 +1,6 @@
 'use strict';
 
-// ---------- Utilidades ----------
+// ---------- Utilities ----------
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,7 +9,7 @@ const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const fmtDate = (iso, lang = 'es') => {
+const fmtDate = (iso, lang = 'en') => {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(lang === 'en' ? 'en-US' : 'es-US',
@@ -24,7 +24,7 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-// ---------- Base de datos local (IndexedDB) ----------
+// ---------- Local database (IndexedDB) ----------
 const DB = {
   db: null,
   open() {
@@ -58,7 +58,7 @@ const DB = {
   photosOf: (inspectionId) => DB.tx('photos', 'readonly', (s) => s.index('inspectionId').getAll(inspectionId)),
 };
 
-// ---------- Fotos ----------
+// ---------- Photos ----------
 const photoUrls = new Map();
 
 async function photoUrl(id) {
@@ -75,12 +75,12 @@ function loadImage(blob) {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read the image')); };
     img.src = url;
   });
 }
 
-// Reduce la foto para que no ocupe tanto espacio en el teléfono.
+// Shrinks the photo so it doesn't take too much space on the phone.
 async function compressImage(blob, maxSide = 1600, quality = 0.78) {
   const img = await loadImage(blob);
   const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
@@ -109,12 +109,12 @@ async function deletePhoto(id) {
   if (photoUrls.has(id)) { URL.revokeObjectURL(photoUrls.get(id)); photoUrls.delete(id); }
 }
 
-// ---------- Modelo ----------
-let cur = null; // inspección abierta
+// ---------- Model ----------
+let cur = null; // open inspection
 let saveTimer = null;
 const openItems = new Set();
 
-function areaName(area, lang = 'es') {
+function areaName(area, lang = 'en') {
   if (area.customName) return area.customName;
   const t = AREA_TYPES[area.type] || AREA_TYPES.otro;
   if (t.numbered) {
@@ -124,7 +124,7 @@ function areaName(area, lang = 'es') {
   return t[lang];
 }
 
-function itemLabel(item, lang = 'es') {
+function itemLabel(item, lang = 'en') {
   if (item.custom) return item.label;
   const tr = ITEMS[item.key];
   return tr ? tr[lang === 'en' ? 1 : 0] : item.label || item.key;
@@ -168,7 +168,7 @@ function scheduleSave() {
   cur.updatedAt = Date.now();
   clearTimeout(saveTimer);
   const snapshot = cur;
-  saveTimer = setTimeout(() => DB.put('inspections', snapshot).catch((e) => alert('Error al guardar: ' + e.message)), 300);
+  saveTimer = setTimeout(() => DB.put('inspections', snapshot).catch((e) => alert('Error saving: ' + e.message)), 300);
 }
 
 async function flushSave() {
@@ -205,87 +205,87 @@ async function route() {
     location.hash = '#/';
   } catch (e) {
     console.error(e);
-    app().innerHTML = `<div class="card error">Ocurrió un error: ${esc(e.message)}</div>`;
+    app().innerHTML = `<div class="card error">Something went wrong: ${esc(e.message)}</div>`;
   }
 }
 
-// ---------- Pantalla: lista de inspecciones ----------
+// ---------- Screen: inspection list ----------
 async function renderHome() {
   await flushSave();
   cur = null;
   const list = (await DB.all('inspections')).sort((a, b) =>
     (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
-  setTitle('Inspecciones');
+  setTitle('Inspections');
   app().innerHTML = `
-    <a class="btn primary block big" href="#/nueva">+ Nueva inspección</a>
-    ${list.length ? '' : '<p class="muted center">Todavía no hay inspecciones. Toca "Nueva inspección" para empezar.</p>'}
+    <a class="btn primary block big" href="#/nueva">+ New inspection</a>
+    ${list.length ? '' : '<p class="muted center">No inspections yet. Tap "New inspection" to start.</p>'}
     <div class="list">
       ${list.map((i) => {
         const s = inspStats(i);
         const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
         return `<a class="card link" href="#/i/${i.id}">
-          <div class="card-title">${esc(i.address || 'Sin dirección')}</div>
+          <div class="card-title">${esc(i.address || 'No address')}</div>
           <div class="muted">${esc(fmtDate(i.date))}${i.client ? ' · ' + esc(i.client) : ''}</div>
           <div class="chips">
-            <span class="chip">${pct}% revisado</span>
-            ${s.repair ? `<span class="chip repair">${s.repair} reparar</span>` : ''}
-            ${s.replace ? `<span class="chip replace">${s.replace} reemplazar</span>` : ''}
+            <span class="chip">${pct}% reviewed</span>
+            ${s.repair ? `<span class="chip repair">${s.repair} repair</span>` : ''}
+            ${s.replace ? `<span class="chip replace">${s.replace} replace</span>` : ''}
           </div>
         </a>`;
       }).join('')}
     </div>
     <div class="footer-actions">
-      <label class="btn ghost">Importar respaldo
+      <label class="btn ghost">Import backup
         <input type="file" accept=".json,application/json" data-act="import" hidden>
       </label>
     </div>`;
 }
 
-// ---------- Pantalla: nueva inspección / editar datos ----------
+// ---------- Screen: new inspection / edit details ----------
 function renderForm(insp) {
   const isNew = !insp;
   const v = insp || { address: '', client: '', tenant: '', date: today(), inspectors: localStorageGet('inspectors') || '', type: 'moveout', notes: '' };
-  setTitle(isNew ? 'Nueva inspección' : 'Datos de la inspección', isNew ? '#/' : `#/i/${insp.id}`);
+  setTitle(isNew ? 'New inspection' : 'Inspection details', isNew ? '#/' : `#/i/${insp.id}`);
   app().innerHTML = `
     <form id="inspForm" class="card form">
-      <label>Dirección de la propiedad *
-        <input name="address" required value="${esc(v.address)}" placeholder="123 Main St, Ciudad" autocomplete="off">
+      <label>Property address *
+        <input name="address" required value="${esc(v.address)}" placeholder="123 Main St, City" autocomplete="off">
       </label>
-      <label>Cliente / compañía
-        <input name="client" value="${esc(v.client)}" placeholder="Nombre del real estate">
+      <label>Client / company
+        <input name="client" value="${esc(v.client)}" placeholder="Real estate company">
       </label>
-      <label>Inquilino (opcional)
+      <label>Tenant (optional)
         <input name="tenant" value="${esc(v.tenant)}">
       </label>
       <div class="row2">
-        <label>Fecha
+        <label>Date
           <input type="date" name="date" value="${esc(v.date)}">
         </label>
-        <label>Tipo
+        <label>Type
           <select name="type">
-            ${Object.entries(INSPECTION_TYPES).map(([k, t]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${t.es}</option>`).join('')}
+            ${Object.entries(INSPECTION_TYPES).map(([k, t]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${t.en}</option>`).join('')}
           </select>
         </label>
       </div>
-      <label>Inspector(es)
-        <input name="inspectors" value="${esc(v.inspectors)}" placeholder="Nombres">
+      <label>Inspector(s)
+        <input name="inspectors" value="${esc(v.inspectors)}" placeholder="Names">
       </label>
-      <label>Notas generales
+      <label>General notes
         <textarea name="notes" rows="2">${esc(v.notes)}</textarea>
       </label>
       ${isNew ? `
-        <h3>Áreas de la casa</h3>
+        <h3>Areas of the house</h3>
         <div class="row2">
-          <label>Habitaciones <input type="number" name="bedrooms" value="3" min="0" max="10" inputmode="numeric"></label>
-          <label>Baños <input type="number" name="bathrooms" value="2" min="0" max="10" inputmode="numeric"></label>
+          <label>Bedrooms <input type="number" name="bedrooms" value="3" min="0" max="10" inputmode="numeric"></label>
+          <label>Bathrooms <input type="number" name="bathrooms" value="2" min="0" max="10" inputmode="numeric"></label>
         </div>
         <div class="checks">
           ${[['exterior', 1], ['entrada', 1], ['sala', 1], ['comedor', 1], ['cocina', 1], ['pasillo', 1],
              ['lavanderia', 1], ['garaje', 1], ['atico', 1], ['sotano', 0], ['sistemas', 1]]
-            .map(([k, on]) => `<label class="check"><input type="checkbox" name="area_${k}" ${on ? 'checked' : ''}> ${AREA_TYPES[k].es}</label>`).join('')}
+            .map(([k, on]) => `<label class="check"><input type="checkbox" name="area_${k}" ${on ? 'checked' : ''}> ${AREA_TYPES[k].en}</label>`).join('')}
         </div>
-        <p class="muted small">Después puedes agregar o quitar áreas.</p>` : ''}
-      <button class="btn primary block big" type="submit">${isNew ? 'Crear inspección' : 'Guardar'}</button>
+        <p class="muted small">You can add or remove areas later.</p>` : ''}
+      <button class="btn primary block big" type="submit">${isNew ? 'Create inspection' : 'Save'}</button>
     </form>`;
 
   $('#inspForm').onsubmit = async (ev) => {
@@ -317,25 +317,25 @@ function renderForm(insp) {
   };
 }
 
-// ---------- Pantalla: inspección ----------
+// ---------- Screen: inspection ----------
 function renderInspection(insp) {
   const s = inspStats(insp);
-  setTitle(insp.address || 'Inspección', '#/');
+  setTitle(insp.address || 'Inspection', '#/');
   app().innerHTML = `
     <div class="card">
       <div class="card-title">${esc(insp.address)}</div>
-      <div class="muted">${esc(fmtDate(insp.date))} · ${esc(INSPECTION_TYPES[insp.type]?.es || '')}</div>
-      ${insp.client ? `<div class="muted">Cliente: ${esc(insp.client)}</div>` : ''}
-      ${insp.inspectors ? `<div class="muted">Inspector(es): ${esc(insp.inspectors)}</div>` : ''}
+      <div class="muted">${esc(fmtDate(insp.date))} · ${esc(INSPECTION_TYPES[insp.type]?.en || '')}</div>
+      ${insp.client ? `<div class="muted">Client: ${esc(insp.client)}</div>` : ''}
+      ${insp.inspectors ? `<div class="muted">Inspector(s): ${esc(insp.inspectors)}</div>` : ''}
       <div class="chips">
-        <span class="chip">${s.done}/${s.total} revisados</span>
-        <span class="chip repair">${s.repair} reparar</span>
-        <span class="chip replace">${s.replace} reemplazar</span>
+        <span class="chip">${s.done}/${s.total} reviewed</span>
+        <span class="chip repair">${s.repair} repair</span>
+        <span class="chip replace">${s.replace} replace</span>
       </div>
-      <a class="small-link" href="#/i/${insp.id}/info">Editar datos</a>
+      <a class="small-link" href="#/i/${insp.id}/info">Edit details</a>
     </div>
 
-    <h3>Áreas</h3>
+    <h3>Areas</h3>
     <div class="list">
       ${insp.areas.map((a) => {
         const st = areaStats(a);
@@ -343,7 +343,7 @@ function renderInspection(insp) {
         return `<a class="card link area-row ${cls}" href="#/i/${insp.id}/a/${a.id}">
           <div>
             <div class="card-title">${esc(areaName(a))}</div>
-            <div class="muted small">${st.done}/${st.total} revisados</div>
+            <div class="muted small">${st.done}/${st.total} reviewed</div>
           </div>
           ${st.issues ? `<span class="badge">${st.issues}</span>` : (st.done === st.total ? '<span class="done-mark">✓</span>' : '')}
         </a>`;
@@ -351,35 +351,29 @@ function renderInspection(insp) {
     </div>
 
     <div class="card form">
-      <h3>Agregar área</h3>
+      <h3>Add area</h3>
       <div class="row2">
         <select id="newAreaType">
-          ${Object.entries(AREA_TYPES).map(([k, t]) => `<option value="${k}">${t.es}</option>`).join('')}
+          ${Object.entries(AREA_TYPES).map(([k, t]) => `<option value="${k}">${t.en}</option>`).join('')}
         </select>
-        <input id="newAreaName" placeholder="Nombre (opcional)">
+        <input id="newAreaName" placeholder="Name (optional)">
       </div>
-      <button class="btn block" data-act="addArea">+ Agregar área</button>
+      <button class="btn block" data-act="addArea">+ Add area</button>
     </div>
 
     <div class="card form">
-      <h3>Reporte</h3>
-      <label>Idioma del reporte
-        <select id="reportLang">
-          <option value="es" ${localStorageGet('reportLang') !== 'en' ? 'selected' : ''}>Español</option>
-          <option value="en" ${localStorageGet('reportLang') === 'en' ? 'selected' : ''}>English</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" id="reportOk" ${localStorageGet('reportOk') === '0' ? '' : 'checked'}> Incluir lista de puntos en buen estado</label>
-      <button class="btn primary block big" data-act="report">Generar reporte PDF</button>
+      <h3>Report</h3>
+      <label class="check"><input type="checkbox" id="reportOk" ${localStorageGet('reportOk') === '0' ? '' : 'checked'}> Include list of items in good condition</label>
+      <button class="btn primary block big" data-act="report">Download PDF report</button>
     </div>
 
     <div class="footer-actions">
-      <button class="btn ghost" data-act="backup">Guardar respaldo</button>
-      <button class="btn ghost danger" data-act="deleteInsp">Eliminar inspección</button>
+      <button class="btn ghost" data-act="backup">Download backup</button>
+      <button class="btn ghost danger" data-act="deleteInsp">Delete inspection</button>
     </div>`;
 }
 
-// ---------- Pantalla: área ----------
+// ---------- Screen: area ----------
 async function renderArea(insp, areaId) {
   const area = insp.areas.find((a) => a.id === areaId);
   if (!area) { location.hash = `#/i/${insp.id}`; return; }
@@ -391,29 +385,29 @@ async function renderArea(insp, areaId) {
   app().innerHTML = `
     <div class="area-tools">
       <span class="muted" id="areaProgress"></span>
-      <button class="btn small" data-act="allOk">Marcar pendientes como OK</button>
+      <button class="btn small" data-act="allOk">Mark remaining as OK</button>
     </div>
     <div id="items">${items.join('')}</div>
     <div class="card form">
       <div class="row2">
-        <input id="newItem" placeholder="Agregar otro punto…">
-        <button class="btn" data-act="addItem">Agregar</button>
+        <input id="newItem" placeholder="Add another item…">
+        <button class="btn" data-act="addItem">Add</button>
       </div>
     </div>
     <div class="card form">
-      <label>Notas del área
+      <label>Area notes
         <textarea data-area-field="notes" rows="2">${esc(area.notes)}</textarea>
       </label>
-      <label>Nombre del área
+      <label>Area name
         <input data-area-field="customName" value="${esc(area.customName)}" placeholder="${esc(areaName({ ...area, customName: '' }))}">
       </label>
     </div>
     <div class="nav-areas">
       ${prev ? `<a class="btn" href="#/i/${insp.id}/a/${prev.id}">‹ ${esc(areaName(prev))}</a>` : '<span></span>'}
-      ${next ? `<a class="btn primary" href="#/i/${insp.id}/a/${next.id}">${esc(areaName(next))} ›</a>` : `<a class="btn primary" href="#/i/${insp.id}">Terminar ✓</a>`}
+      ${next ? `<a class="btn primary" href="#/i/${insp.id}/a/${next.id}">${esc(areaName(next))} ›</a>` : `<a class="btn primary" href="#/i/${insp.id}">Finish ✓</a>`}
     </div>
     <div class="footer-actions">
-      <button class="btn ghost danger" data-act="deleteArea">Eliminar esta área</button>
+      <button class="btn ghost danger" data-act="deleteArea">Delete this area</button>
     </div>`;
   updateAreaProgress(area);
 }
@@ -422,7 +416,7 @@ function updateAreaProgress(area) {
   const el = $('#areaProgress');
   if (!el) return;
   const st = areaStats(area);
-  el.textContent = `${st.done}/${st.total} revisados${st.issues ? ` · ${st.issues} con trabajo` : ''}`;
+  el.textContent = `${st.done}/${st.total} reviewed${st.issues ? ` · ${st.issues} need work` : ''}`;
 }
 
 async function itemHtml(item) {
@@ -434,24 +428,24 @@ async function itemHtml(item) {
     <div class="item-name">${esc(itemLabel(item))}${item.photos.length && !open ? ` <span class="muted small">📷${item.photos.length}</span>` : ''}</div>
     <div class="seg">
       ${['ok', 'repair', 'replace', 'na'].map((s) =>
-        `<button class="seg-${s} ${item.status === s ? 'on' : ''}" data-act="status" data-v="${s}">${STATUS[s].es}</button>`).join('')}
+        `<button class="seg-${s} ${item.status === s ? 'on' : ''}" data-act="status" data-v="${s}">${STATUS[s].en}</button>`).join('')}
     </div>
     ${open ? `
       <div class="details">
-        <label>¿Qué problema tiene?
-          <textarea data-field="problem" rows="2" placeholder="Ej: El grifo gotea y la base está oxidada">${esc(item.problem)}</textarea>
+        <label>What is the issue?
+          <textarea data-field="problem" rows="2" placeholder="E.g. Faucet leaks and base is rusted">${esc(item.problem)}</textarea>
         </label>
-        <label>¿Qué hay que hacer?
-          <textarea data-field="action" rows="2" placeholder="Ej: Reemplazar grifo completo">${esc(item.action)}</textarea>
+        <label>Work needed
+          <textarea data-field="action" rows="2" placeholder="E.g. Replace entire faucet">${esc(item.action)}</textarea>
         </label>
         <div class="photos">
           ${thumbs.join('')}
-          <label class="add-photo">📷 Foto
+          <label class="add-photo">📷 Photo
             <input type="file" accept="image/*" multiple data-act="addPhoto" hidden>
           </label>
         </div>
-        ${item.custom ? '<button class="small-link danger" data-act="delItem">Quitar este punto</button>' : ''}
-      </div>` : `<button class="small-link" data-act="openItem">+ nota / foto</button>`}
+        ${item.custom ? '<button class="small-link danger" data-act="delItem">Remove this item</button>' : ''}
+      </div>` : `<button class="small-link" data-act="openItem">+ note / photo</button>`}
   </div>`;
 }
 
@@ -469,7 +463,7 @@ function currentArea() {
   return cur.areas.find((a) => a.id === parts[3]) || null;
 }
 
-// ---------- Eventos ----------
+// ---------- Events ----------
 document.addEventListener('click', async (ev) => {
   const btn = ev.target.closest('[data-act]');
   if (!btn || btn.tagName === 'INPUT') return;
@@ -498,7 +492,7 @@ document.addEventListener('click', async (ev) => {
         await rerenderItem(item);
         break;
       case 'delItem':
-        if (!confirm('¿Quitar este punto?')) return;
+        if (!confirm('Remove this item?')) return;
         for (const pid of item.photos) await deletePhoto(pid);
         area.items.splice(area.items.indexOf(item), 1);
         scheduleSave();
@@ -526,7 +520,7 @@ document.addEventListener('click', async (ev) => {
         break;
       }
       case 'deleteArea':
-        if (!confirm(`¿Eliminar el área "${areaName(area)}" y todo lo que tiene?`)) return;
+        if (!confirm(`Delete the area "${areaName(area)}" and everything in it?`)) return;
         for (const it of area.items) for (const pid of it.photos) await deletePhoto(pid);
         cur.areas.splice(cur.areas.indexOf(area), 1);
         await flushSave();
@@ -546,20 +540,18 @@ document.addEventListener('click', async (ev) => {
         showPhoto(btn.dataset.photo, item);
         break;
       case 'report': {
-        const lang = $('#reportLang').value;
         const includeOk = $('#reportOk').checked;
-        localStorageSet('reportLang', lang);
         localStorageSet('reportOk', includeOk ? '1' : '0');
         await flushSave();
-        await withBusy('Generando reporte…', () => generateReport(cur, { lang, includeOk }));
+        await withBusy('Creating report…', () => generateReport(cur, { lang: 'en', includeOk }));
         break;
       }
       case 'backup':
         await flushSave();
-        await withBusy('Preparando respaldo…', () => exportBackup(cur));
+        await withBusy('Preparing backup…', () => exportBackup(cur));
         break;
       case 'deleteInsp':
-        if (!confirm('¿Eliminar esta inspección completa con todas sus fotos? Esto no se puede deshacer.')) return;
+        if (!confirm('Delete this entire inspection and all its photos? This cannot be undone.')) return;
         for (const p of await DB.photosOf(cur.id)) await deletePhoto(p.id);
         await DB.del('inspections', cur.id);
         cur = null;
@@ -593,34 +585,34 @@ document.addEventListener('change', async (ev) => {
     const item = area.items.find((i) => i.id === el.closest('[data-item]').dataset.item);
     const files = [...el.files];
     if (!files.length) return;
-    await withBusy(`Guardando ${files.length > 1 ? files.length + ' fotos' : 'foto'}…`, async () => {
+    await withBusy(`Saving ${files.length > 1 ? files.length + ' photos' : 'photo'}…`, async () => {
       for (const f of files) item.photos.push(await savePhoto(cur.id, f));
       await flushSave();
-    }).catch((e) => alert('No se pudo guardar la foto: ' + e.message));
+    }).catch((e) => alert('Could not save the photo: ' + e.message));
     openItems.add(item.id);
     await rerenderItem(item);
   } else if (el.dataset.act === 'import') {
     const file = el.files[0];
     if (!file) return;
-    await withBusy('Importando…', () => importBackup(file)).catch((e) => alert('No se pudo importar: ' + e.message));
+    await withBusy('Importing…', () => importBackup(file)).catch((e) => alert('Could not import: ' + e.message));
     el.value = '';
     await renderHome();
   }
 });
 
-// Visor de foto a pantalla completa
+// Full-screen photo viewer
 async function showPhoto(pid, item) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<img src="${await photoUrl(pid)}" alt="">
     <div class="overlay-bar">
-      <button class="btn danger" data-ov="del">Borrar foto</button>
-      <button class="btn primary" data-ov="close">Cerrar</button>
+      <button class="btn danger" data-ov="del">Delete photo</button>
+      <button class="btn primary" data-ov="close">Close</button>
     </div>`;
   ov.addEventListener('click', async (e) => {
     const a = e.target.dataset.ov;
     if (a === 'del') {
-      if (!confirm('¿Borrar esta foto?')) return;
+      if (!confirm('Delete this photo?')) return;
       item.photos.splice(item.photos.indexOf(pid), 1);
       await deletePhoto(pid);
       await flushSave();
@@ -633,7 +625,7 @@ async function showPhoto(pid, item) {
   document.body.appendChild(ov);
 }
 
-// ---------- Respaldo (exportar / importar) ----------
+// ---------- Backup (export / import) ----------
 function bufToB64(buf) {
   const bytes = new Uint8Array(buf);
   let s = '';
@@ -648,8 +640,8 @@ function b64ToBuf(b64) {
 }
 
 function safeFileName(s) {
-  return String(s || 'inspeccion').normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'inspeccion';
+  return String(s || 'inspection').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'inspection';
 }
 
 async function exportBackup(insp) {
@@ -659,48 +651,41 @@ async function exportBackup(insp) {
     photos: photos.map((p) => ({ ...p, data: bufToB64(p.data) })),
   };
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-  await shareOrDownload(blob, `respaldo-${safeFileName(insp.address)}-${insp.date}.json`);
+  downloadFile(blob, `Backup-${safeFileName(insp.address)}-${insp.date}.json`);
 }
 
 async function importBackup(file) {
   const payload = JSON.parse(await file.text());
-  if (payload.app !== 'inspecciones-app' || !payload.inspection) throw new Error('El archivo no es un respaldo de esta app');
+  if (payload.app !== 'inspecciones-app' || !payload.inspection) throw new Error('This file is not a backup from this app');
   const insp = payload.inspection;
   const existing = await DB.get('inspections', insp.id);
-  if (existing && !confirm(`Ya existe la inspección "${insp.address}" en este teléfono. ¿Reemplazarla con el respaldo?`)) return;
+  if (existing && !confirm(`The inspection "${insp.address}" already exists on this phone. Replace it with the backup?`)) return;
   if (existing) for (const p of await DB.photosOf(insp.id)) await deletePhoto(p.id);
   for (const p of payload.photos || []) await DB.put('photos', { ...p, data: b64ToBuf(p.data) });
   await DB.put('inspections', insp);
-  toast('Respaldo importado');
+  toast('Backup imported');
 }
 
-async function shareOrDownload(blob, filename) {
-  const file = new File([blob], filename, { type: blob.type });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: filename });
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-      // si falla compartir, se descarga
-    }
-  }
+// Downloads a file to the device (on iPhone it goes to Files > Downloads).
+function downloadFile(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast(`Downloaded: ${filename}`);
 }
 
-// ---------- UI general ----------
+// ---------- General UI ----------
 function setTitle(text, backHref) {
   $('#title').textContent = text;
   const back = $('#back');
   if (backHref) { back.href = backHref; back.hidden = false; } else { back.hidden = true; }
-  document.title = text === 'Inspecciones' ? 'Inspecciones' : `${text} · Inspecciones`;
+  document.title = text === 'Inspections' ? 'Inspections' : `${text} · Inspections`;
 }
 
 async function withBusy(msg, fn) {
@@ -711,9 +696,9 @@ async function withBusy(msg, fn) {
 }
 
 function localStorageGet(k) { try { return localStorage.getItem('insp_' + k); } catch { return null; } }
-function localStorageSet(k, v) { try { localStorage.setItem('insp_' + k, v); } catch { /* sin almacenamiento */ } }
+function localStorageSet(k, v) { try { localStorage.setItem('insp_' + k, v); } catch { /* no storage */ } }
 
-// Guardar antes de salir o pasar la app a segundo plano
+// Save before leaving or when the app goes to the background
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 window.addEventListener('pagehide', () => flushSave());
 window.addEventListener('hashchange', route);
@@ -722,7 +707,7 @@ window.addEventListener('hashchange', route);
   try {
     await DB.open();
   } catch (e) {
-    app().innerHTML = `<div class="card error">No se pudo abrir el almacenamiento del teléfono: ${esc(e.message)}</div>`;
+    app().innerHTML = `<div class="card error">Could not open the phone's storage: ${esc(e.message)}</div>`;
     return;
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

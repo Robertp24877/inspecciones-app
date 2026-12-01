@@ -1,6 +1,7 @@
 # inspecciones-app
 
 App de inspecciones de propiedades. Funciona en el navegador del celular (iPhone o Android) y en la computadora.
+Toda la app y el reporte están en **inglés**.
 
 ## Qué hace (versión 1)
 
@@ -8,15 +9,15 @@ App de inspecciones de propiedades. Funciona en el navegador del celular (iPhone
 - Áreas de la casa ya preparadas (exterior, entrada, sala, comedor, cocina, habitaciones, baños, lavandería, garaje, ático, sótano, sistemas generales). Se pueden agregar, quitar o renombrar.
 - En cada área hay una lista de puntos a revisar. Cada punto se marca como **OK / Reparar / Reemplazar / N/A**, con el problema, lo que hay que hacer y fotos.
 - Se pueden agregar puntos propios en cualquier área.
-- **Reporte PDF** en español o inglés: resumen de trabajos y detalle por área con fotos.
-- **Respaldo**: guarda la inspección completa (con fotos) en un archivo `.json` que se puede importar en otro teléfono.
+- **Reporte PDF** en inglés que se descarga al teléfono (en iPhone queda en Archivos > Descargas): resumen de trabajos y detalle por área con fotos.
+- **Respaldo**: descarga la inspección completa (con fotos) en un archivo `.json` que se puede importar en otro teléfono.
 
 ## Dónde se guardan los datos
 
 Por ahora todo se guarda **en el teléfono** donde se hace la inspección. No hay servidor ni nube todavía.
 
 - En iPhone, usar siempre la app desde el ícono de la pantalla de inicio. Los datos de Safari y los del ícono están separados.
-- Al terminar cada inspección, generar el PDF y tocar **Guardar respaldo** (por ejemplo, en Archivos o iCloud Drive).
+- Al terminar cada inspección, tocar **Download PDF report** y **Download backup**.
 
 ## Instalar en el iPhone
 
@@ -29,7 +30,7 @@ Por ahora todo se guarda **en el teléfono** donde se hace la inspección. No ha
 |---|---|
 | `index.html` | Página principal |
 | `app.js` | Pantallas, guardado en el teléfono y fotos |
-| `checklist.js` | Áreas y puntos de inspección (español / inglés) |
+| `checklist.js` | Áreas y puntos de inspección |
 | `report.js` | Generación del PDF |
 | `styles.css` | Diseño |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Para instalarla como app y abrirla sin señal |

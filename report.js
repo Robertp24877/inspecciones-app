@@ -45,7 +45,7 @@ async function photoForPdf(id) {
   return { data: new Uint8Array(await blob.arrayBuffer()), width, height };
 }
 
-async function generateReport(insp, { lang = 'es', includeOk = true } = {}) {
+async function generateReport(insp, { lang = 'en', includeOk = true } = {}) {
   const T = REPORT_TEXT[lang] || REPORT_TEXT.es;
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
@@ -272,5 +272,5 @@ async function generateReport(insp, { lang = 'es', includeOk = true } = {}) {
   }
 
   const blob = doc.output('blob');
-  await shareOrDownload(blob, `${T.file}-${safeFileName(insp.address)}-${insp.date}.pdf`);
+  downloadFile(blob, `${T.file}-${safeFileName(insp.address)}-${insp.date}.pdf`);
 }
