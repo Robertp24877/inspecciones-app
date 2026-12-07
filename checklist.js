@@ -174,3 +174,18 @@ const INSPECTION_TYPES = {
   movein: { es: 'Entrada de inquilino', en: 'Move-in' },
   routine: { es: 'Rutina', en: 'Routine' },
 };
+
+// Key ancillary items (filters, alarms, extinguishers) shown on the report cover.
+const ANCILLARY_TYPES = {
+  airFilter: { en: 'Air filter', detail: 'Size, e.g. 20 x 25 x 1', statuses: ['Clean', 'New', 'Dirty', 'Missing'] },
+  smokeWired: { en: 'Smoke alarm (wired)', detail: 'Exp. date, e.g. Apr 2035', statuses: ['Passed', 'Failed', 'Not tested', 'Missing'] },
+  smokeWireless: { en: 'Smoke alarm (wireless)', detail: 'Exp. date, e.g. Apr 2035', statuses: ['Passed', 'Failed', 'Not tested', 'Missing'] },
+  smokeCo: { en: 'Smoke/CO combo alarm', detail: 'Exp. date, e.g. Apr 2035', statuses: ['Passed', 'Failed', 'Not tested', 'Missing'] },
+  coDetector: { en: 'CO detector', detail: 'Exp. date, e.g. Apr 2035', statuses: ['Passed', 'Failed', 'Not tested', 'Missing'] },
+  extinguisher: { en: 'Fire extinguisher', detail: 'Exp. date, e.g. Apr 2030', statuses: ['Charged', 'Discharged', 'Expired', 'Missing'] },
+};
+const ANCILLARY_GOOD = ['Clean', 'New', 'Passed', 'Charged'];
+const ANCILLARY_NEUTRAL = ['Not tested'];
+
+// Smell test options for each area.
+const SMELLS = ['No odor', 'Musty', 'Pet', 'Smoke', 'Mildew', 'Sewer', 'Garbage', 'Chemical'];

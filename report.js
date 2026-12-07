@@ -132,6 +132,22 @@ async function generateReport(insp, { includeOk = true } = {}) {
   para("Technician's comments:", { size: 11, style: 'bold', gap: 1 });
   para(insp.notes || 'None.', { size: 10, gap: 10 });
 
+  const smellLines = [];
+  for (const a of insp.areas) {
+    const found = (a.smells || []).filter((s) => s !== 'No odor');
+    if (found.length) {
+      const words = found.map((s, i) => (i === 0 ? s : s.toLowerCase()));
+      smellLines.push(`${words.join(' and ')} smell in ${areaName(a, lang)}.`);
+    }
+  }
+  const smellChecked = insp.areas.some((a) => (a.smells || []).length);
+  if (smellChecked) {
+    para('Smell test:', { size: 11, style: 'bold', gap: 1 });
+    para(smellLines.length ? smellLines.join(' ') : 'No odors noted.', { size: 10, gap: 1 });
+    para('Smell tests are subjective and influenced by factors such as individual sensitivity, environmental conditions and recent activities.',
+      { size: 7, c: COLORS.muted, gap: 10 });
+  }
+
   // Summary boxes
   ensure(60);
   const boxes = [
@@ -151,6 +167,41 @@ async function generateReport(insp, { includeOk = true } = {}) {
     doc.text(label, x + bw / 2, y + 39, { align: 'center' });
   });
   y += 64;
+
+  // ---------- Key ancillary items ----------
+  const anc = insp.ancillary || [];
+  if (anc.length) {
+    sectionBar('Key ancillary items');
+    const cols = [{ w: 170, h: 'ITEM' }, { w: 130, h: 'LOCATION' }, { w: 130, h: 'DETAIL' }, { w: CW - 430, h: 'STATUS' }];
+    font(8, 'bold'); color(COLORS.text);
+    let x = M;
+    for (const c of cols) { doc.text(c.h, x + 4, y + 10); x += c.w; }
+    y += 15;
+    doc.setDrawColor(...COLORS.text);
+    doc.setLineWidth(1);
+    doc.line(M, y, M + CW, y);
+    y += 2;
+    for (const e of anc) {
+      const t = ANCILLARY_TYPES[e.type] || ANCILLARY_TYPES.smokeWired;
+      const st = e.status || 'Not tested';
+      const c = ANCILLARY_GOOD.includes(st) ? COLORS.ok : ANCILLARY_NEUTRAL.includes(st) ? COLORS.muted : COLORS.replace;
+      const cells = [t.en, e.location || '-', e.detail || '-', st.toUpperCase()];
+      ensure(20);
+      x = M;
+      cells.forEach((v, i) => {
+        if (i === 0) { font(9, 'bold'); color(COLORS.text); }
+        else if (i === 3) { font(9, 'bold'); color(c); }
+        else { font(9); color(COLORS.muted); }
+        doc.text(doc.splitTextToSize(pdfText(v), cols[i].w - 8)[0] || '', x + 4, y + 13);
+        x += cols[i].w;
+      });
+      y += 19;
+      doc.setDrawColor(...COLORS.line);
+      doc.setLineWidth(0.5);
+      doc.line(M, y, M + CW, y);
+    }
+    y += 14;
+  }
 
   // ---------- Observations table ----------
   const rows = [];

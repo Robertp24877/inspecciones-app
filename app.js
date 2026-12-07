@@ -133,7 +133,7 @@ function itemLabel(item, lang = 'en') {
 function makeArea(type, num, customName) {
   const t = AREA_TYPES[type] || AREA_TYPES.otro;
   return {
-    id: uid(), type, num: num || 1, customName: customName || '', notes: '',
+    id: uid(), type, num: num || 1, customName: customName || '', notes: '', smells: [],
     items: t.items.map((key) => ({
       id: uid(), key, custom: false, label: '', status: 'pending', problem: '', action: '', photos: [], photoNotes: {},
     })),
@@ -143,7 +143,9 @@ function makeArea(type, num, customName) {
 // Brings inspections saved by older versions of the app up to date (nothing is lost).
 function normalizeInspection(insp) {
   if (!insp) return insp;
+  if (!Array.isArray(insp.ancillary)) insp.ancillary = [];
   for (const a of insp.areas || []) {
+    if (!Array.isArray(a.smells)) a.smells = [];
     for (const it of a.items || []) {
       if (!Array.isArray(it.photos)) it.photos = [];
       if (!it.photoNotes || typeof it.photoNotes !== 'object') it.photoNotes = {};
@@ -216,7 +218,7 @@ async function route() {
     if (parts.length === 0) return await renderHome();
     if (parts[0] === 'nueva') return renderForm(null);
     if (parts[0] === 'i' && parts[1]) {
-      const insp = await loadInspection(parts[1]);
+      const insp = normalizeInspection(await loadInspection(parts[1]));
       if (!insp) { location.hash = '#/'; return; }
       if (parts[2] === 'info') return renderForm(insp);
       if (parts[2] === 'a' && parts[3]) return await renderArea(insp, parts[3]);
@@ -377,6 +379,13 @@ async function renderInspection(insp) {
     </div>
 
     <div class="card form">
+      <h3>Key ancillary items</h3>
+      <p class="muted small">Air filters, smoke / CO alarms and fire extinguishers.</p>
+      <div id="ancList">${insp.ancillary.map((e) => ancillaryHtml(insp, e)).join('')}</div>
+      <button class="btn block" data-act="addAnc">+ Add filter / alarm</button>
+    </div>
+
+    <div class="card form">
       <h3>Add area</h3>
       <div class="row2">
         <select id="newAreaType">
@@ -399,6 +408,28 @@ async function renderInspection(insp) {
     </div>`;
 }
 
+function ancillaryHtml(insp, e) {
+  const t = ANCILLARY_TYPES[e.type] || ANCILLARY_TYPES.smokeWired;
+  const locations = [...new Set([...insp.areas.map((a) => areaName(a)), e.location].filter(Boolean))];
+  const cls = (s) => (ANCILLARY_GOOD.includes(s) ? 'good' : ANCILLARY_NEUTRAL.includes(s) ? 'neutral' : 'bad');
+  return `<div class="anc" data-anc="${e.id}">
+    <div class="row2">
+      <select data-anc-field="type">
+        ${Object.entries(ANCILLARY_TYPES).map(([k, v]) => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${v.en}</option>`).join('')}
+      </select>
+      <select data-anc-field="location">
+        <option value="" ${e.location ? '' : 'selected'}>Location…</option>
+        ${locations.map((l) => `<option value="${esc(l)}" ${e.location === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+      </select>
+    </div>
+    <input data-anc-field="detail" value="${esc(e.detail)}" placeholder="${esc(t.detail)}">
+    <div class="anc-status">
+      ${t.statuses.map((s) => `<button class="${cls(s)} ${e.status === s ? 'on' : ''}" data-act="ancStatus" data-v="${esc(s)}">${esc(s)}</button>`).join('')}
+    </div>
+    <button class="small-link danger" data-act="delAnc">Remove</button>
+  </div>`;
+}
+
 // ---------- Screen: area ----------
 async function renderArea(insp, areaId) {
   const area = insp.areas.find((a) => a.id === areaId);
@@ -418,6 +449,12 @@ async function renderArea(insp, areaId) {
       <div class="row2">
         <input id="newItem" placeholder="Add another item…">
         <button class="btn" data-act="addItem">Add</button>
+      </div>
+    </div>
+    <div class="card form">
+      <h3>Smell test</h3>
+      <div class="quick" id="smells">
+        ${SMELLS.map((s) => `<button class="quick-chip ${area.smells.includes(s) ? 'on' : ''}" data-act="smell" data-v="${esc(s)}">${esc(s)}</button>`).join('')}
       </div>
     </div>
     <div class="card form">
@@ -523,6 +560,33 @@ document.addEventListener('click', async (ev) => {
         openItems.add(item.id);
         await rerenderItem(item);
         break;
+      case 'smell': {
+        const v = btn.dataset.v;
+        if (area.smells.includes(v)) area.smells = area.smells.filter((s) => s !== v);
+        else if (v === 'No odor') area.smells = ['No odor'];
+        else area.smells = [...area.smells.filter((s) => s !== 'No odor'), v];
+        await flushSave();
+        document.querySelectorAll('#smells .quick-chip').forEach((b) => b.classList.toggle('on', area.smells.includes(b.dataset.v)));
+        break;
+      }
+      case 'addAnc':
+        cur.ancillary.push({ id: uid(), type: 'smokeWired', location: '', detail: '', status: '' });
+        await flushSave();
+        await renderInspection(cur);
+        break;
+      case 'ancStatus':
+      case 'delAnc': {
+        const e = cur.ancillary.find((x) => x.id === btn.closest('[data-anc]').dataset.anc);
+        if (act === 'delAnc') {
+          if (!confirm('Remove this item?')) return;
+          cur.ancillary.splice(cur.ancillary.indexOf(e), 1);
+        } else {
+          e.status = e.status === btn.dataset.v ? '' : btn.dataset.v;
+        }
+        await flushSave();
+        await renderInspection(cur);
+        break;
+      }
       case 'quick': {
         const q = btn.dataset.q;
         const parts = (item.problem || '').split('/').map((p) => p.trim()).filter(Boolean);
@@ -610,7 +674,16 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   const area = currentArea();
-  if (el.dataset.field && area) {
+  if (el.dataset.ancField && cur) {
+    const e = cur.ancillary.find((x) => x.id === el.closest('[data-anc]').dataset.anc);
+    e[el.dataset.ancField] = el.value;
+    if (el.dataset.ancField === 'type') {
+      if (!ANCILLARY_TYPES[e.type].statuses.includes(e.status)) e.status = '';
+      flushSave().then(() => renderInspection(cur));
+    } else {
+      scheduleSave();
+    }
+  } else if (el.dataset.field && area) {
     const item = area.items.find((i) => i.id === el.closest('[data-item]').dataset.item);
     item[el.dataset.field] = el.value;
     scheduleSave();

@@ -151,6 +151,18 @@ textarea { resize: vertical; }
   font-size: 13px; font-family: inherit; color: var(--text); cursor: pointer;
 }
 .quick-chip:active { background: #e9edf3; }
+.quick-chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.anc { border-top: 1px solid var(--line); padding: 10px 0 2px; }
+.anc:first-child { border-top: none; }
+.anc input { margin-top: 8px; }
+.anc-status { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.anc-status button {
+  min-height: 40px; border-radius: 9px; border: 1px solid #cfd5dd; background: #fff;
+  font-size: 13px; font-weight: 600; color: var(--muted); font-family: inherit; padding: 0 2px;
+}
+.anc-status .good.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.anc-status .bad.on { background: var(--replace); border-color: var(--replace); color: #fff; }
+.anc-status .neutral.on { background: var(--na); border-color: var(--na); color: #fff; }
 .cover {
   display: flex !important; align-items: flex-end; justify-content: flex-end;
   height: 170px; margin: -14px -14px 12px !important; border-radius: var(--radius) var(--radius) 0 0;
