@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra aunque la señal sea mala.
 // Primero intenta la red (para recibir siempre la última versión) y si falla usa la copia guardada.
-const CACHE = 'inspecciones-v2';
+const CACHE = 'inspecciones-v3';
 const FILES = [
   './', 'index.html', 'styles.css', 'checklist.js', 'app.js', 'report.js',
   'vendor/jspdf.umd.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png',

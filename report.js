@@ -1,35 +1,13 @@
 'use strict';
-// Genera el reporte PDF de una inspección con jsPDF.
-
-const REPORT_TEXT = {
-  es: {
-    title: 'Reporte de Inspección', property: 'Propiedad', client: 'Cliente', tenant: 'Inquilino', date: 'Fecha',
-    type: 'Tipo', inspectors: 'Inspector(es)', summary: 'Resumen de trabajos', area: 'Área', item: 'Punto',
-    action: 'Acción', todo: 'Qué hacer', problem: 'Problema', detail: 'Detalle por área',
-    noIssues: 'Sin problemas encontrados.', areaNotReviewed: 'Área no revisada.', good: 'En buen estado', notReviewed: 'No revisado', na: 'No aplica',
-    notes: 'Notas', generalNotes: 'Notas generales', page: 'Página', of: 'de',
-    noWork: 'No se encontraron trabajos pendientes.',
-    counts: (s) => `${s.done} de ${s.total} puntos revisados  ·  ${s.repair} para reparar  ·  ${s.replace} para reemplazar`,
-    file: 'Reporte',
-  },
-  en: {
-    title: 'Inspection Report', property: 'Property', client: 'Client', tenant: 'Tenant', date: 'Date',
-    type: 'Type', inspectors: 'Inspector(s)', summary: 'Work summary', area: 'Area', item: 'Item',
-    action: 'Action', todo: 'Work needed', problem: 'Issue', detail: 'Details by area',
-    noIssues: 'No issues found.', areaNotReviewed: 'Area not reviewed.', good: 'Good condition', notReviewed: 'Not reviewed', na: 'Not applicable',
-    notes: 'Notes', generalNotes: 'General notes', page: 'Page', of: 'of',
-    noWork: 'No work items found.',
-    counts: (s) => `${s.done} of ${s.total} items reviewed  ·  ${s.repair} to repair  ·  ${s.replace} to replace`,
-    file: 'Inspection-Report',
-  },
-};
+// Builds the PDF inspection report with jsPDF.
+// Layout: cover page (photo + property info) -> Observations table -> Photos -> items in good condition.
 
 const COLORS = {
   brand: [30, 64, 120], text: [33, 37, 41], muted: [108, 117, 125], line: [222, 226, 230], head: [241, 243, 245],
-  repair: [214, 120, 0], replace: [200, 35, 51], ok: [25, 135, 84], na: [108, 117, 125],
+  repair: [214, 120, 0], replace: [200, 35, 51], ok: [25, 135, 84], na: [108, 117, 125], pending: [108, 117, 125],
 };
 
-// Las fuentes estándar del PDF solo tienen caracteres latinos básicos.
+// Standard PDF fonts only include basic Latin characters.
 function pdfText(s) {
   return String(s ?? '')
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
@@ -38,15 +16,19 @@ function pdfText(s) {
     .replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '');
 }
 
-async function photoForPdf(id) {
+async function photoForPdf(id, maxSide = 1100) {
   const p = await DB.get('photos', id);
   if (!p) return null;
-  const { blob, width, height } = await compressImage(new Blob([p.data], { type: p.type }), 1100, 0.72);
+  const { blob, width, height } = await compressImage(new Blob([p.data], { type: p.type }), maxSide, 0.72);
   return { data: new Uint8Array(await blob.arrayBuffer()), width, height };
 }
 
-async function generateReport(insp, { lang = 'en', includeOk = true } = {}) {
-  const T = REPORT_TEXT[lang] || REPORT_TEXT.es;
+const isIssue = (it) => it.status === 'repair' || it.status === 'replace';
+const hasComment = (it) => Boolean((it.problem || '').trim());
+
+async function generateReport(insp, { includeOk = true } = {}) {
+  normalizeInspection(insp);
+  const lang = 'en';
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
   const W = doc.internal.pageSize.getWidth();
@@ -62,7 +44,6 @@ async function generateReport(insp, { lang = 'en', includeOk = true } = {}) {
   const newPage = () => { doc.addPage(); y = M; };
   const ensure = (h) => { if (y + h > BOTTOM) newPage(); };
 
-  // Escribe texto con salto de línea automático.
   function para(str, { size = 10, style = 'normal', c = COLORS.text, x = M, width = CW, gap = 4 } = {}) {
     const s = pdfText(str);
     if (!s.trim()) return;
@@ -76,201 +57,252 @@ async function generateReport(insp, { lang = 'en', includeOk = true } = {}) {
     y += gap;
   }
 
-  function badge(label, c, x, yTop) {
-    font(8, 'bold');
-    const w = doc.getTextWidth(label) + 10;
-    doc.setFillColor(...c);
-    doc.roundedRect(x, yTop, w, 13, 3, 3, 'F');
+  function sectionBar(title) {
+    ensure(70);
+    doc.setFillColor(...COLORS.brand);
+    doc.roundedRect(M, y, CW, 26, 4, 4, 'F');
+    font(14, 'bold');
     doc.setTextColor(255, 255, 255);
-    doc.text(label, x + 5, yTop + 9.5);
-    return w;
+    doc.text(title, M + 10, y + 18);
+    font(9, 'bold');
+    doc.text(pdfText(insp.address), M + CW - 10, y + 17, { align: 'right', maxWidth: CW / 2 });
+    y += 38;
   }
 
-  function heading(str, size = 14) {
-    ensure(lh(size) + 30);
-    y += 6;
-    font(size, 'bold');
+  function areaHeading(str) {
+    ensure(60);
+    font(12, 'bold');
     color(COLORS.brand);
-    doc.text(pdfText(str), M, y + size);
-    y += lh(size) + 2;
+    doc.text(pdfText(str), M, y + 12);
+    y += 17;
     doc.setDrawColor(...COLORS.brand);
-    doc.setLineWidth(1);
+    doc.setLineWidth(0.8);
     doc.line(M, y, M + CW, y);
     y += 8;
   }
 
   const stats = inspStats(insp);
-  const statusLabel = (s) => STATUS[s][lang];
+  const typeLabel = INSPECTION_TYPES[insp.type]?.en || 'Inspection';
+  const beds = insp.bedrooms ?? insp.areas.filter((a) => a.type === 'habitacion').length;
+  const baths = insp.bathrooms ?? insp.areas.filter((a) => a.type === 'bano').length;
 
-  // ---- Encabezado ----
+  // ---------- Cover ----------
   doc.setFillColor(...COLORS.brand);
-  doc.rect(0, 0, W, 70, 'F');
+  doc.rect(0, 0, W, 64, 'F');
   font(20, 'bold');
   doc.setTextColor(255, 255, 255);
-  doc.text(T.title, M, 32);
+  doc.text(pdfText(`${typeLabel} Inspection Report`), M, 40);
   font(11);
-  doc.text(pdfText(insp.address), M, 52, { maxWidth: CW });
-  y = 88;
+  doc.text(pdfText(fmtDate(insp.date, lang)), W - M, 40, { align: 'right' });
+  y = 84;
+  if (insp.client) {
+    para(`Prepared for ${insp.client}`, { size: 12, c: COLORS.text, gap: 10 });
+  }
 
+  const top = y;
+  const photoW = 250;
+  let leftBottom = top;
+  let textX = M;
+  if (insp.coverPhoto) {
+    const cp = await photoForPdf(insp.coverPhoto, 1400);
+    if (cp) {
+      const s = Math.min(photoW / cp.width, 200 / cp.height);
+      const w = cp.width * s, h = cp.height * s;
+      doc.addImage(cp.data, 'JPEG', M, top, w, h, undefined, 'FAST');
+      doc.setDrawColor(...COLORS.line);
+      doc.rect(M, top, w, h);
+      leftBottom = top + h;
+      textX = M + photoW + 20;
+    }
+  }
+  const textW = M + CW - textX;
+  y = top;
+  para(insp.address, { size: 17, style: 'bold', x: textX, width: textW, gap: 2 });
+  if (beds || baths) para(`${beds} bed / ${baths} bath`, { size: 11, x: textX, width: textW, gap: 8 });
   const info = [
-    [T.property, insp.address], [T.date, fmtDate(insp.date, lang)],
-    [T.type, INSPECTION_TYPES[insp.type]?.[lang] || ''], [T.client, insp.client],
-    [T.tenant, insp.tenant], [T.inspectors, insp.inspectors],
+    ['Date', fmtDate(insp.date, lang)], ['Type', typeLabel], ['Client', insp.client],
+    ['Tenant', insp.tenant], ['Inspector(s)', insp.inspectors],
   ].filter(([, v]) => v);
   for (const [k, v] of info) {
-    font(10, 'bold'); color(COLORS.muted);
-    doc.text(pdfText(k), M, y + 10);
-    font(10); color(COLORS.text);
-    const lines = doc.splitTextToSize(pdfText(v), CW - 90);
-    doc.text(lines, M + 90, y + 10);
-    y += lh(10) * lines.length + 3;
+    para(k, { size: 8, style: 'bold', c: COLORS.muted, x: textX, width: textW, gap: 0 });
+    para(v, { size: 10, x: textX, width: textW, gap: 3 });
   }
-  y += 4;
-  para(T.counts(stats), { size: 10, style: 'bold', c: COLORS.brand });
-  if (insp.notes) {
-    para(T.generalNotes, { size: 10, style: 'bold', gap: 0 });
-    para(insp.notes, { size: 10 });
-  }
+  y = Math.max(y, leftBottom) + 14;
 
-  // ---- Resumen de trabajos (tabla) ----
-  heading(T.summary);
-  const work = [];
-  for (const a of insp.areas) for (const it of a.items) {
-    if (it.status === 'repair' || it.status === 'replace') work.push({ a, it });
+  para("Technician's comments:", { size: 11, style: 'bold', gap: 1 });
+  para(insp.notes || 'None.', { size: 10, gap: 10 });
+
+  // Summary boxes
+  ensure(60);
+  const boxes = [
+    ['Items reviewed', `${stats.done} / ${stats.total}`, COLORS.brand],
+    ['Repair', String(stats.repair), COLORS.repair],
+    ['Replace', String(stats.replace), COLORS.replace],
+  ];
+  const bw = (CW - 20) / 3;
+  boxes.forEach(([label, val, c], i) => {
+    const x = M + i * (bw + 10);
+    doc.setDrawColor(...COLORS.line);
+    doc.setLineWidth(1);
+    doc.roundedRect(x, y, bw, 48, 4, 4, 'S');
+    font(18, 'bold'); color(c);
+    doc.text(val, x + bw / 2, y + 24, { align: 'center' });
+    font(9); color(COLORS.muted);
+    doc.text(label, x + bw / 2, y + 39, { align: 'center' });
+  });
+  y += 64;
+
+  // ---------- Observations table ----------
+  const rows = [];
+  for (const a of insp.areas) {
+    for (const it of a.items) if (isIssue(it) || hasComment(it)) rows.push({ a, it });
   }
-  if (!work.length) {
-    para(T.noWork, { c: COLORS.muted });
+  const order = { replace: 0, repair: 1, ok: 2, na: 3, pending: 4 };
+
+  sectionBar('Observations');
+  if (!rows.length) {
+    para('No observations.', { c: COLORS.muted });
   } else {
-    const cols = [
-      { w: 105, h: T.area }, { w: 125, h: T.item }, { w: 72, h: T.action }, { w: CW - 302, h: T.todo },
-    ];
+    const cols = [{ w: 110, h: 'AREA' }, { w: 130, h: 'ITEM' }, { w: 62, h: 'STATUS' }, { w: CW - 302, h: 'COMMENTS' }];
     const pad = 4;
     const drawHeader = () => {
-      doc.setFillColor(...COLORS.head);
-      doc.rect(M, y, CW, 18, 'F');
-      font(9, 'bold'); color(COLORS.text);
+      font(8, 'bold'); color(COLORS.text);
       let x = M;
-      for (const c of cols) { doc.text(c.h, x + pad, y + 12); x += c.w; }
-      y += 18;
-    };
-    ensure(40);
-    drawHeader();
-    for (const { a, it } of work) {
-      font(9);
-      const cells = [
-        doc.splitTextToSize(pdfText(areaName(a, lang)), cols[0].w - 2 * pad),
-        doc.splitTextToSize(pdfText(itemLabel(it, lang)), cols[1].w - 2 * pad),
-        [statusLabel(it.status)],
-        doc.splitTextToSize(pdfText(it.action || it.problem || '-'), cols[3].w - 2 * pad),
-      ];
-      const rowH = Math.max(...cells.map((c) => c.length)) * lh(9) + 2 * pad;
-      if (y + rowH > BOTTOM) { newPage(); drawHeader(); }
-      let x = M;
-      cells.forEach((lines, i) => {
-        if (i === 2) { font(9, 'bold'); color(COLORS[it.status]); } else { font(9); color(COLORS.text); }
-        doc.text(lines, x + pad, y + pad + 8);
-        x += cols[i].w;
-      });
-      y += rowH;
-      doc.setDrawColor(...COLORS.line);
-      doc.setLineWidth(0.5);
+      for (const c of cols) { doc.text(c.h, x + pad, y + 10); x += c.w; }
+      y += 15;
+      doc.setDrawColor(...COLORS.text);
+      doc.setLineWidth(1);
       doc.line(M, y, M + CW, y);
+      y += 2;
+    };
+    drawHeader();
+    let lastArea = null;
+    for (const a of insp.areas) {
+      const areaRows = rows.filter((r) => r.a === a).sort((p, q) => order[p.it.status] - order[q.it.status]);
+      for (const { it } of areaRows) {
+        font(9);
+        const showArea = lastArea !== a;
+        const cells = [
+          showArea ? doc.splitTextToSize(pdfText(areaName(a, lang)), cols[0].w - 2 * pad) : [''],
+          doc.splitTextToSize(pdfText(itemLabel(it, lang)), cols[1].w - 2 * pad),
+          [it.status === 'pending' ? '' : STATUS[it.status].en],
+          doc.splitTextToSize(pdfText(it.problem || '-'), cols[3].w - 2 * pad),
+        ];
+        const rowH = Math.max(...cells.map((c) => c.length)) * lh(9) + 2 * pad;
+        if (y + rowH > BOTTOM) { newPage(); drawHeader(); cells[0] = doc.splitTextToSize(pdfText(areaName(a, lang)), cols[0].w - 2 * pad); }
+        let x = M;
+        cells.forEach((lines, i) => {
+          if (i === 0) { font(9, 'bold'); color(COLORS.text); }
+          else if (i === 2) { font(9, 'bold'); color(COLORS[it.status]); }
+          else { font(9); color(COLORS.text); }
+          doc.text(lines, x + pad, y + pad + 8);
+          x += cols[i].w;
+        });
+        y += rowH;
+        doc.setDrawColor(...COLORS.line);
+        doc.setLineWidth(0.5);
+        doc.line(M + cols[0].w, y, M + CW, y);
+        lastArea = a;
+      }
     }
-    y += 10;
+    y += 12;
   }
 
-  // ---- Detalle por área ----
-  newPage();
-  font(16, 'bold'); color(COLORS.brand);
-  doc.text(T.detail, M, y + 16);
-  y += 28;
-
-  const GAP = 10;
+  // ---------- Photos ----------
+  const GAP = 14;
   const PW = (CW - GAP) / 2;
-  const PH_MAX = 180;
-
-  for (const a of insp.areas) {
-    heading(areaName(a, lang), 13);
-    const order = { replace: 0, repair: 1, ok: 2, na: 3, pending: 4 };
-    const detailed = a.items
-      .filter((it) => it.status === 'repair' || it.status === 'replace' || it.problem || it.action || it.photos.length)
-      .sort((p, q) => order[p.status] - order[q.status]);
-
-    const reviewed = a.items.some((it) => it.status !== 'pending');
-    if (!reviewed) {
-      para(T.areaNotReviewed, { c: COLORS.muted, style: 'bold' });
-      if (a.notes) para(`${T.notes}: ${a.notes}`, { size: 9 });
-      y += 6;
-      continue;
-    }
-    if (!detailed.some((it) => it.status === 'repair' || it.status === 'replace')) {
-      para(T.noIssues, { c: COLORS.ok, style: 'bold' });
-    }
-
-    for (const it of detailed) {
-      ensure(60);
-      // Título del punto + estado
-      font(11, 'bold'); color(COLORS.text);
-      const label = pdfText(itemLabel(it, lang));
-      doc.text(label, M, y + 11);
-      if (it.status !== 'pending') badge(statusLabel(it.status).toUpperCase(), COLORS[it.status], M + doc.getTextWidth(label) + 8, y + 1);
-      y += 18;
-      if (it.problem) {
-        para(`${T.problem}: `, { size: 9, style: 'bold', c: COLORS.muted, gap: 0 });
-        para(it.problem, { size: 10, x: M + 8, width: CW - 8, gap: 3 });
+  const PH_MAX = 200;
+  const areasWithPhotos = insp.areas.filter((a) => a.items.some((it) => it.photos.length));
+  if (areasWithPhotos.length) {
+    newPage();
+    sectionBar('Photos');
+    for (const a of areasWithPhotos) {
+      areaHeading(areaName(a, lang));
+      const shots = [];
+      const items = [...a.items].filter((it) => it.photos.length).sort((p, q) => order[p.status] - order[q.status]);
+      for (const it of items) {
+        for (const pid of it.photos) {
+          shots.push({ it, pid, caption: (it.photoNotes?.[pid] || '').trim() || (it.problem || '').trim() });
+        }
       }
-      if (it.action) {
-        para(`${T.todo}: `, { size: 9, style: 'bold', c: COLORS.muted, gap: 0 });
-        para(it.action, { size: 10, x: M + 8, width: CW - 8, gap: 3 });
-      }
-      // Fotos en dos columnas
-      for (let i = 0; i < it.photos.length; i += 2) {
-        const pair = (await Promise.all(it.photos.slice(i, i + 2).map(photoForPdf))).filter(Boolean);
-        if (!pair.length) continue;
-        const dims = pair.map((p) => {
-          const s = Math.min(PW / p.width, PH_MAX / p.height);
-          return { w: p.width * s, h: p.height * s };
+      for (let i = 0; i < shots.length; i += 2) {
+        const pair = shots.slice(i, i + 2);
+        const imgs = await Promise.all(pair.map((s) => photoForPdf(s.pid)));
+        const cells = pair.map((s, j) => {
+          const img = imgs[j];
+          const sc = img ? Math.min(PW / img.width, PH_MAX / img.height) : 0;
+          font(9, 'bold');
+          const titleLines = doc.splitTextToSize(pdfText(itemLabel(s.it, lang)), PW);
+          font(9);
+          const capLines = s.caption ? doc.splitTextToSize(pdfText(s.caption), PW) : [];
+          return { s, img, w: img ? img.width * sc : 0, h: img ? img.height * sc : 0, titleLines, capLines };
         });
-        const rowH = Math.max(...dims.map((d) => d.h));
-        ensure(rowH + 6);
-        pair.forEach((p, j) => {
-          const x = M + j * (PW + GAP) + (PW - dims[j].w) / 2;
-          doc.addImage(p.data, 'JPEG', x, y, dims[j].w, dims[j].h, undefined, 'FAST');
-          doc.setDrawColor(...COLORS.line);
-          doc.rect(x, y, dims[j].w, dims[j].h);
+        const imgH = Math.max(...cells.map((c) => c.h));
+        const capH = Math.max(...cells.map((c) => (c.titleLines.length + c.capLines.length) * lh(9)));
+        ensure(imgH + capH + 16);
+        cells.forEach((c, j) => {
+          const x0 = M + j * (PW + GAP);
+          if (c.img) {
+            const x = x0 + (PW - c.w) / 2;
+            doc.addImage(c.img.data, 'JPEG', x, y + (imgH - c.h), c.w, c.h, undefined, 'FAST');
+            doc.setDrawColor(...COLORS.line);
+            doc.rect(x, y + (imgH - c.h), c.w, c.h);
+          }
+          let ty = y + imgH + 4;
+          font(9, 'bold'); color(COLORS.text);
+          doc.text(c.titleLines, x0, ty + 9);
+          ty += c.titleLines.length * lh(9);
+          if (c.s.it.status === 'repair' || c.s.it.status === 'replace') {
+            const tw = doc.getTextWidth(c.titleLines[c.titleLines.length - 1]);
+            font(7, 'bold'); color(COLORS[c.s.it.status]);
+            doc.text(STATUS[c.s.it.status].en.toUpperCase(), x0 + tw + 6, ty - 2.5);
+          }
+          if (c.capLines.length) {
+            font(9); color(COLORS.text);
+            doc.text(c.capLines, x0, ty + 9);
+          }
         });
-        y += rowH + 8;
+        y += imgH + capH + 16;
       }
-      y += 6;
-      doc.setDrawColor(...COLORS.line);
-      doc.setLineWidth(0.5);
-      doc.line(M, y - 3, M + CW, y - 3);
       y += 4;
     }
-
-    const detailedIds = new Set(detailed.map((it) => it.id));
-    const list = (st) => a.items.filter((it) => it.status === st && !detailedIds.has(it.id)).map((it) => itemLabel(it, lang));
-    if (includeOk) {
-      const ok = list('ok');
-      if (ok.length) para(`${T.good}: ${ok.join(', ')}`, { size: 9, c: COLORS.muted });
-      const na = list('na');
-      if (na.length) para(`${T.na}: ${na.join(', ')}`, { size: 9, c: COLORS.muted });
-    }
-    const pend = list('pending');
-    if (pend.length) para(`${T.notReviewed}: ${pend.join(', ')}`, { size: 9, c: COLORS.muted });
-    if (a.notes) para(`${T.notes}: ${a.notes}`, { size: 9 });
-    y += 6;
   }
 
-  // ---- Pie de página ----
+  // ---------- Items in good condition / not reviewed ----------
+  const tail = insp.areas.map((a) => {
+    const pick = (st) => a.items.filter((it) => it.status === st && !hasComment(it) && !it.photos.length).map((it) => itemLabel(it, lang));
+    return { a, ok: includeOk ? pick('ok') : [], na: includeOk ? pick('na') : [], pend: a.items.filter((it) => it.status === 'pending').map((it) => itemLabel(it, lang)) };
+  }).filter((t) => t.ok.length || t.na.length || t.pend.length || t.a.notes);
+  if (tail.length) {
+    newPage();
+    sectionBar(includeOk ? 'Area summary' : 'Not reviewed');
+    for (const t of tail) {
+      ensure(50);
+      para(areaName(t.a, lang), { size: 10, style: 'bold', gap: 1 });
+      if (t.pend.length === t.a.items.length) {
+        para('Area not reviewed.', { size: 9, c: COLORS.muted });
+      } else {
+        if (t.ok.length) para(`Good condition: ${t.ok.join(', ')}`, { size: 9, c: COLORS.muted, gap: 1 });
+        if (t.na.length) para(`Not applicable: ${t.na.join(', ')}`, { size: 9, c: COLORS.muted, gap: 1 });
+        if (t.pend.length) para(`Not reviewed: ${t.pend.join(', ')}`, { size: 9, c: COLORS.muted, gap: 1 });
+      }
+      if (t.a.notes) para(`Notes: ${t.a.notes}`, { size: 9, gap: 1 });
+      y += 6;
+    }
+  }
+
+  // ---------- Footer ----------
   const n = doc.getNumberOfPages();
   for (let p = 1; p <= n; p++) {
     doc.setPage(p);
+    doc.setDrawColor(...COLORS.line);
+    doc.setLineWidth(0.5);
+    doc.line(M, H - 34, W - M, H - 34);
     font(8); color(COLORS.muted);
-    doc.text(pdfText(insp.address), M, H - 22, { maxWidth: CW - 100 });
-    doc.text(`${T.page} ${p} ${T.of} ${n}`, W - M, H - 22, { align: 'right' });
+    doc.text(pdfText(`${insp.address}  |  ${typeLabel} Inspection Report`), M, H - 22, { maxWidth: CW - 100 });
+    doc.text(`Page ${p} of ${n}`, W - M, H - 22, { align: 'right' });
   }
 
   const blob = doc.output('blob');
-  downloadFile(blob, `${T.file}-${safeFileName(insp.address)}-${insp.date}.pdf`);
+  downloadFile(blob, `Inspection-Report-${safeFileName(insp.address)}-${insp.date}.pdf`);
 }

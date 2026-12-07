@@ -7,9 +7,11 @@ Toda la app y el reporte están en **inglés**.
 
 - Crear una inspección: dirección, cliente, inquilino, fecha, tipo e inspectores.
 - Áreas de la casa ya preparadas (exterior, entrada, sala, comedor, cocina, habitaciones, baños, lavandería, garaje, ático, sótano, sistemas generales). Se pueden agregar, quitar o renombrar.
-- En cada área hay una lista de puntos a revisar. Cada punto se marca como **OK / Reparar / Reemplazar / N/A**, con el problema, lo que hay que hacer y fotos.
+- En cada área hay una lista de puntos a revisar. Cada punto se marca como **OK / Repair / Replace / N/A**, con **Comments** (solo el daño: Dirty, Damaged, Broken, Missing…, con botones rápidos) y fotos. Cada foto lleva su propia leyenda del daño (ej. "Faucet leaking").
+- Foto de portada de la casa y comentarios generales del técnico.
 - Se pueden agregar puntos propios en cualquier área.
-- **Reporte PDF** en inglés que se descarga al teléfono (en iPhone queda en Archivos > Descargas): resumen de trabajos y detalle por área con fotos.
+- **Reporte PDF** en inglés que se descarga al teléfono (en iPhone queda en Archivos > Descargas): portada con foto y datos, tabla de **Observations** (Area / Item / Status / Comments), fotos con leyenda por área y resumen de áreas.
+- Las notas antiguas de "Work needed" se conservan en la app como notas internas, pero no salen en el reporte.
 - **Respaldo**: descarga la inspección completa (con fotos) en un archivo `.json` que se puede importar en otro teléfono.
 
 ## Dónde se guardan los datos

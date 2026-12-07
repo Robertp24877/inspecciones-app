@@ -140,6 +140,28 @@ textarea { resize: vertical; }
   font-size: 14px !important; color: var(--brand-2) !important; margin: 0 !important; cursor: pointer;
 }
 
+.add-photo.wide { width: 100%; height: 48px; }
+.photo-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.photo-row { display: flex; gap: 8px; align-items: stretch; }
+.photo-row .thumb { flex: none; }
+.photo-row textarea { margin-top: 0; font-size: 15px; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.quick-chip {
+  border: 1px solid #cfd5dd; background: #fff; border-radius: 99px; padding: 6px 11px;
+  font-size: 13px; font-family: inherit; color: var(--text); cursor: pointer;
+}
+.quick-chip:active { background: #e9edf3; }
+.cover {
+  display: flex !important; align-items: flex-end; justify-content: flex-end;
+  height: 170px; margin: -14px -14px 12px !important; border-radius: var(--radius) var(--radius) 0 0;
+  background-size: cover; background-position: center; cursor: pointer;
+}
+.cover span { background: rgba(0,0,0,.55); color: #fff; font-size: 13px; padding: 5px 10px; border-radius: 8px; margin: 8px; }
+.cover.empty {
+  align-items: center; justify-content: center; text-align: center; height: 80px;
+  background: #eef2f8; color: var(--brand-2); font-size: 15px; border-bottom: 1px dashed #b8c0cc; padding: 0 12px;
+}
+
 .nav-areas { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .nav-areas .btn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

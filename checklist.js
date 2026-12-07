@@ -23,6 +23,8 @@ const ITEMS = {
   closet: ['Clóset', 'Closet'],
   closetDoors: ['Puertas del clóset', 'Closet doors'],
   stairs: ['Escaleras / pasamanos', 'Stairs / handrails'],
+  doorStops: ['Topes de puerta', 'Door stops'],
+  petEvidence: ['Evidencia de mascotas', 'Pet evidence'],
 
   // Exterior
   roof: ['Techo (exterior)', 'Roof'],
@@ -117,7 +119,7 @@ const ITEMS = {
   keys: ['Llaves y controles entregados', 'Keys & remotes returned'],
 };
 
-const ROOM_BASE = ['walls', 'paint', 'ceiling', 'floor', 'carpet', 'baseboards', 'doors', 'knobs',
+const ROOM_BASE = ['walls', 'paint', 'ceiling', 'floor', 'carpet', 'baseboards', 'doors', 'knobs', 'doorStops',
   'windows', 'blinds', 'switches', 'outlets', 'lights', 'fan', 'smoke', 'vents'];
 
 // Tipos de área: nombre (es/en), si se numera, y sus puntos por defecto.
@@ -140,7 +142,7 @@ const AREA_TYPES = {
     items: [...ROOM_BASE, 'closet', 'closetDoors'] },
   bano: { es: 'Baño', en: 'Bathroom', numbered: true, firstEs: 'Baño principal', firstEn: 'Primary bathroom',
     items: ['toilet', 'lavatory', 'faucet', 'vanity', 'mirror', 'tub', 'showerValve', 'showerDoor', 'tile', 'caulk',
-      'leaks', 'bathFan', 'accessories', 'walls', 'paint', 'ceiling', 'floor', 'baseboards', 'doors', 'knobs',
+      'leaks', 'bathFan', 'accessories', 'walls', 'paint', 'ceiling', 'floor', 'baseboards', 'doors', 'knobs', 'doorStops',
       'windows', 'switches', 'gfci', 'lights'] },
   lavanderia: { es: 'Lavandería', en: 'Laundry room',
     items: ['washerHookup', 'drain', 'dryerVent', 'washerDryer', 'waterHeater', 'cabinets', 'walls', 'paint',
@@ -155,7 +157,7 @@ const AREA_TYPES = {
       'lights', 'windows'] },
   sistemas: { es: 'Sistemas generales', en: 'General systems',
     items: ['hvac', 'acFilter', 'thermostat', 'panel', 'waterHeater', 'waterPressure', 'mainShutoff',
-      'coDetector', 'pests', 'keys'] },
+      'coDetector', 'pests', 'petEvidence', 'keys'] },
   otro: { es: 'Otra área', en: 'Other area', items: ROOM_BASE },
 };
 

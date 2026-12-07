@@ -135,10 +135,30 @@ function makeArea(type, num, customName) {
   return {
     id: uid(), type, num: num || 1, customName: customName || '', notes: '',
     items: t.items.map((key) => ({
-      id: uid(), key, custom: false, label: '', status: 'pending', problem: '', action: '', photos: [],
+      id: uid(), key, custom: false, label: '', status: 'pending', problem: '', action: '', photos: [], photoNotes: {},
     })),
   };
 }
+
+// Brings inspections saved by older versions of the app up to date (nothing is lost).
+function normalizeInspection(insp) {
+  if (!insp) return insp;
+  for (const a of insp.areas || []) {
+    for (const it of a.items || []) {
+      if (!Array.isArray(it.photos)) it.photos = [];
+      if (!it.photoNotes || typeof it.photoNotes !== 'object') it.photoNotes = {};
+      if (it.problem == null) it.problem = '';
+      if (it.action == null) it.action = '';
+    }
+  }
+  if (insp.bedrooms == null) insp.bedrooms = insp.areas.filter((a) => a.type === 'habitacion').length;
+  if (insp.bathrooms == null) insp.bathrooms = insp.areas.filter((a) => a.type === 'bano').length;
+  return insp;
+}
+
+// Quick damage words for the Comments field.
+const QUICK_COMMENTS = ['Dirty', 'Damaged', 'Broken', 'Missing', 'Stained', 'Scuffs', 'Holes', 'Nails', 'Cracked',
+  'Leaking', 'Loose', 'Not working', 'Discolored', 'Worn', 'Mold', 'Items left', 'Needs inspection by professional technician'];
 
 function nextNum(insp, type) {
   const nums = insp.areas.filter((a) => a.type === type).map((a) => a.num || 1);
@@ -180,7 +200,7 @@ async function flushSave() {
 async function loadInspection(id) {
   if (cur && cur.id === id) return cur;
   await flushSave();
-  cur = await DB.get('inspections', id);
+  cur = normalizeInspection(await DB.get('inspections', id));
   openItems.clear();
   return cur;
 }
@@ -200,7 +220,7 @@ async function route() {
       if (!insp) { location.hash = '#/'; return; }
       if (parts[2] === 'info') return renderForm(insp);
       if (parts[2] === 'a' && parts[3]) return await renderArea(insp, parts[3]);
-      return renderInspection(insp);
+      return await renderInspection(insp);
     }
     location.hash = '#/';
   } catch (e) {
@@ -270,15 +290,15 @@ function renderForm(insp) {
       <label>Inspector(s)
         <input name="inspectors" value="${esc(v.inspectors)}" placeholder="Names">
       </label>
-      <label>General notes
-        <textarea name="notes" rows="2">${esc(v.notes)}</textarea>
+      <label>Technician's comments (general)
+        <textarea name="notes" rows="2" placeholder="E.g. Musty smell in bathroom 1">${esc(v.notes)}</textarea>
       </label>
+      <div class="row2">
+        <label>Bedrooms <input type="number" name="bedrooms" value="${esc(v.bedrooms ?? 3)}" min="0" max="10" inputmode="numeric"></label>
+        <label>Bathrooms <input type="number" name="bathrooms" value="${esc(v.bathrooms ?? 2)}" min="0" max="10" inputmode="numeric"></label>
+      </div>
       ${isNew ? `
         <h3>Areas of the house</h3>
-        <div class="row2">
-          <label>Bedrooms <input type="number" name="bedrooms" value="3" min="0" max="10" inputmode="numeric"></label>
-          <label>Bathrooms <input type="number" name="bathrooms" value="2" min="0" max="10" inputmode="numeric"></label>
-        </div>
         <div class="checks">
           ${[['exterior', 1], ['entrada', 1], ['sala', 1], ['comedor', 1], ['cocina', 1], ['pasillo', 1],
              ['lavanderia', 1], ['garaje', 1], ['atico', 1], ['sotano', 0], ['sistemas', 1]]
@@ -295,16 +315,16 @@ function renderForm(insp) {
       address: f.get('address').trim(), client: f.get('client').trim(), tenant: f.get('tenant').trim(),
       date: f.get('date') || today(), type: f.get('type'), inspectors: f.get('inspectors').trim(),
       notes: f.get('notes').trim(),
+      bedrooms: Math.min(10, Math.max(0, parseInt(f.get('bedrooms'), 10) || 0)),
+      bathrooms: Math.min(10, Math.max(0, parseInt(f.get('bathrooms'), 10) || 0)),
     };
     localStorageSet('inspectors', data.inspectors);
     if (isNew) {
       const areas = [];
       const add = (k) => { if (f.get('area_' + k)) areas.push(makeArea(k)); };
       add('exterior'); add('entrada'); add('sala'); add('comedor'); add('cocina'); add('pasillo');
-      const beds = Math.min(10, Math.max(0, parseInt(f.get('bedrooms'), 10) || 0));
-      for (let n = 1; n <= beds; n++) areas.push(makeArea('habitacion', n));
-      const baths = Math.min(10, Math.max(0, parseInt(f.get('bathrooms'), 10) || 0));
-      for (let n = 1; n <= baths; n++) areas.push(makeArea('bano', n));
+      for (let n = 1; n <= data.bedrooms; n++) areas.push(makeArea('habitacion', n));
+      for (let n = 1; n <= data.bathrooms; n++) areas.push(makeArea('bano', n));
       add('lavanderia'); add('garaje'); add('atico'); add('sotano'); add('sistemas');
       cur = { id: uid(), ...data, areas, createdAt: Date.now(), updatedAt: Date.now() };
       await DB.put('inspections', cur);
@@ -318,11 +338,17 @@ function renderForm(insp) {
 }
 
 // ---------- Screen: inspection ----------
-function renderInspection(insp) {
+async function renderInspection(insp) {
   const s = inspStats(insp);
+  const cover = insp.coverPhoto ? await photoUrl(insp.coverPhoto) : '';
   setTitle(insp.address || 'Inspection', '#/');
   app().innerHTML = `
     <div class="card">
+      ${cover
+        ? `<label class="cover" style="background-image:url('${cover}')"><span>Change front photo</span>
+             <input type="file" accept="image/*" data-act="coverPhoto" hidden></label>`
+        : `<label class="cover empty">📷 Add front photo of the house (report cover)
+             <input type="file" accept="image/*" data-act="coverPhoto" hidden></label>`}
       <div class="card-title">${esc(insp.address)}</div>
       <div class="muted">${esc(fmtDate(insp.date))} · ${esc(INSPECTION_TYPES[insp.type]?.en || '')}</div>
       ${insp.client ? `<div class="muted">Client: ${esc(insp.client)}</div>` : ''}
@@ -422,8 +448,11 @@ function updateAreaProgress(area) {
 async function itemHtml(item) {
   const issue = item.status === 'repair' || item.status === 'replace';
   const open = issue || openItems.has(item.id);
-  const thumbs = await Promise.all(item.photos.map(async (pid) =>
-    `<button class="thumb" data-act="viewPhoto" data-photo="${pid}" style="background-image:url('${await photoUrl(pid)}')"></button>`));
+  const photoRows = await Promise.all(item.photos.map(async (pid) =>
+    `<div class="photo-row">
+       <button class="thumb" data-act="viewPhoto" data-photo="${pid}" style="background-image:url('${await photoUrl(pid)}')"></button>
+       <textarea data-photo-note="${pid}" rows="2" placeholder="Photo caption (damage only), e.g. Faucet leaking">${esc(item.photoNotes?.[pid] || '')}</textarea>
+     </div>`));
   return `<div class="item st-${item.status}" data-item="${item.id}">
     <div class="item-name">${esc(itemLabel(item))}${item.photos.length && !open ? ` <span class="muted small">📷${item.photos.length}</span>` : ''}</div>
     <div class="seg">
@@ -432,18 +461,21 @@ async function itemHtml(item) {
     </div>
     ${open ? `
       <div class="details">
-        <label>What is the issue?
-          <textarea data-field="problem" rows="2" placeholder="E.g. Faucet leaks and base is rusted">${esc(item.problem)}</textarea>
+        <label>Comments (damage only)
+          <textarea data-field="problem" rows="2" placeholder="E.g. Dirty / Scuffs">${esc(item.problem)}</textarea>
         </label>
-        <label>Work needed
-          <textarea data-field="action" rows="2" placeholder="E.g. Replace entire faucet">${esc(item.action)}</textarea>
-        </label>
-        <div class="photos">
-          ${thumbs.join('')}
-          <label class="add-photo">📷 Photo
+        <div class="quick">
+          ${QUICK_COMMENTS.map((q) => `<button class="quick-chip" data-act="quick" data-q="${esc(q)}">${esc(q)}</button>`).join('')}
+        </div>
+        <div class="photo-list">
+          ${photoRows.join('')}
+          <label class="add-photo wide">📷 Add photo
             <input type="file" accept="image/*" multiple data-act="addPhoto" hidden>
           </label>
         </div>
+        ${item.action ? `<label>Internal notes (not included in report)
+          <textarea data-field="action" rows="2">${esc(item.action)}</textarea>
+        </label>` : ''}
         ${item.custom ? '<button class="small-link danger" data-act="delItem">Remove this item</button>' : ''}
       </div>` : `<button class="small-link" data-act="openItem">+ note / photo</button>`}
   </div>`;
@@ -491,6 +523,17 @@ document.addEventListener('click', async (ev) => {
         openItems.add(item.id);
         await rerenderItem(item);
         break;
+      case 'quick': {
+        const q = btn.dataset.q;
+        const parts = (item.problem || '').split('/').map((p) => p.trim()).filter(Boolean);
+        const i = parts.findIndex((p) => p.toLowerCase() === q.toLowerCase());
+        if (i >= 0) parts.splice(i, 1); else parts.push(q);
+        item.problem = parts.join(' / ');
+        const ta = itemEl.querySelector('textarea[data-field="problem"]');
+        if (ta) ta.value = item.problem;
+        scheduleSave();
+        break;
+      }
       case 'delItem':
         if (!confirm('Remove this item?')) return;
         for (const pid of item.photos) await deletePhoto(pid);
@@ -508,7 +551,7 @@ document.addEventListener('click', async (ev) => {
         const input = $('#newItem');
         const label = input.value.trim();
         if (!label) { input.focus(); return; }
-        const it = { id: uid(), key: '', custom: true, label, status: 'pending', problem: '', action: '', photos: [] };
+        const it = { id: uid(), key: '', custom: true, label, status: 'pending', problem: '', action: '', photos: [], photoNotes: {} };
         area.items.push(it);
         openItems.add(it.id);
         scheduleSave();
@@ -543,7 +586,7 @@ document.addEventListener('click', async (ev) => {
         const includeOk = $('#reportOk').checked;
         localStorageSet('reportOk', includeOk ? '1' : '0');
         await flushSave();
-        await withBusy('Creating report…', () => generateReport(cur, { lang: 'en', includeOk }));
+        await withBusy('Creating report…', () => generateReport(cur, { includeOk }));
         break;
       }
       case 'backup':
@@ -571,6 +614,10 @@ document.addEventListener('input', (ev) => {
     const item = area.items.find((i) => i.id === el.closest('[data-item]').dataset.item);
     item[el.dataset.field] = el.value;
     scheduleSave();
+  } else if (el.dataset.photoNote && area) {
+    const item = area.items.find((i) => i.id === el.closest('[data-item]').dataset.item);
+    item.photoNotes[el.dataset.photoNote] = el.value;
+    scheduleSave();
   } else if (el.dataset.areaField && area) {
     area[el.dataset.areaField] = el.value;
     if (el.dataset.areaField === 'customName') setTitle(areaName(area), `#/i/${cur.id}`);
@@ -591,6 +638,16 @@ document.addEventListener('change', async (ev) => {
     }).catch((e) => alert('Could not save the photo: ' + e.message));
     openItems.add(item.id);
     await rerenderItem(item);
+  } else if (el.dataset.act === 'coverPhoto') {
+    const file = el.files[0];
+    if (!file || !cur) return;
+    await withBusy('Saving photo…', async () => {
+      const old = cur.coverPhoto;
+      cur.coverPhoto = await savePhoto(cur.id, file);
+      await flushSave();
+      if (old) await deletePhoto(old);
+    }).catch((e) => alert('Could not save the photo: ' + e.message));
+    await renderInspection(cur);
   } else if (el.dataset.act === 'import') {
     const file = el.files[0];
     if (!file) return;
@@ -614,6 +671,7 @@ async function showPhoto(pid, item) {
     if (a === 'del') {
       if (!confirm('Delete this photo?')) return;
       item.photos.splice(item.photos.indexOf(pid), 1);
+      delete item.photoNotes[pid];
       await deletePhoto(pid);
       await flushSave();
       ov.remove();
@@ -657,7 +715,7 @@ async function exportBackup(insp) {
 async function importBackup(file) {
   const payload = JSON.parse(await file.text());
   if (payload.app !== 'inspecciones-app' || !payload.inspection) throw new Error('This file is not a backup from this app');
-  const insp = payload.inspection;
+  const insp = normalizeInspection(payload.inspection);
   const existing = await DB.get('inspections', insp.id);
   if (existing && !confirm(`The inspection "${insp.address}" already exists on this phone. Replace it with the backup?`)) return;
   if (existing) for (const p of await DB.photosOf(insp.id)) await deletePhoto(p.id);
